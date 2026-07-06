@@ -168,7 +168,9 @@ def test_pricing_needs_generation(dm, state, cfg):
     assert d.action == Action.ANSWER
     assert d.intent == Intent.PRICING
     assert d.needs_generation is True
-    assert d.resolved is True
+    # PRAVKA 2 (TD1): DM больше НЕ хардкодит resolved — он определится по
+    # результату генерации (GenResult.resolved) уже в движке.
+    assert d.resolved is False
     assert d.gen_slots["user_text"] == "сколько стоит массаж?"
 
 

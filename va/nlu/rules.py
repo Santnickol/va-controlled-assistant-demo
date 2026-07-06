@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-from va.kb import known_services
+from va.kb import match_service
 from va.models import Intent, IntentResult
 from va.nlu.base import IntentClassifier
 
@@ -57,16 +57,12 @@ def _count_hits(text: str, keywords) -> int:
 
 
 def _extract_service(text: str) -> str | None:
-    """Ищет имя услуги из KB в тексте (с учётом простых словоформ)."""
-    for svc in known_services():
-        # прямое вхождение
-        if svc in text:
-            return svc
-        # усечённая основа (стриж, маникюр, масс, окраш) — ловит падежи
-        stem = svc[: max(4, len(svc) - 2)]
-        if stem in text:
-            return svc
-    return None
+    """Ищет имя услуги из KB в тексте (с учётом простых словоформ).
+
+    Делегирует общему помощнику kb.match_service (усечённая основа ловит падежи:
+    стриж/маникюр/масс/окраш). Тот же помощник использует и template-генератор.
+    """
+    return match_service(text)
 
 
 def _extract_date(text: str) -> str | None:

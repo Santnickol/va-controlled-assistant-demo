@@ -82,6 +82,37 @@ def test_session_isolation_between_users(engine):
     assert e._states["A"].slots.get("service") != e._states["B"].slots.get("service")
 
 
+def test_miss_count_does_not_leak_across_sessions(engine):
+    """PRAVKA 1: после завершённой сессии остаточный miss_count НЕ должен
+    вызывать ложную мгновенную эскалацию в новой сессии."""
+    e = engine
+    # непонятное сообщение → первый промах (miss=1), сессия НЕ завершена
+    r1 = e.process_turn("z1", "асдфгыв непонятно")
+    assert r1.escalated is False
+    # решаемый вопрос → resolved, сессия ротируется
+    r2 = e.process_turn("z1", "сколько стоит массаж")
+    assert r2.resolved is True
+    # ОДНО непонятное в НОВОЙ сессии → это уточнение, НЕ эскалация
+    r3 = e.process_turn("z1", "снова непонятно")
+    assert r3.escalated is False
+    assert r3.action.value == "clarify"
+    assert e._states["z1"].miss_count == 1  # счётчик стартовал с нуля
+
+
+def test_pricing_deferral_not_resolved(tmp_path):
+    """PRAVKA 2 (TD1): pricing-деферал на оператора НЕ считается решённым —
+    containment это учитывает (сессия уходит в escalated, не resolved)."""
+    cfg = Config(nlu_backend="rule", llm_backend="template", db_path=str(tmp_path / "m.db"))
+    e = Engine(cfg)
+    r = e.process_turn("d1", "сколько стоит полёт на луну")
+    assert r.resolved is False          # услуги нет в KB → не решено
+    assert r.escalated is True          # по смыслу ушёл к оператору
+    # метрика: сессия НЕ засчитана как resolved
+    assert e.metrics.resolved_count() == 0
+    assert e.metrics.escalated_count() == 1
+    assert e.metrics.containment() == pytest.approx(0.0)
+
+
 def test_metrics_containment(tmp_path):
     cfg = Config(nlu_backend="rule", llm_backend="template", db_path=str(tmp_path / "m.db"))
     e = Engine(cfg)

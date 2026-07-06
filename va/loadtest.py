@@ -44,9 +44,11 @@ def run(n: int = 200) -> int:
     # временная БД метрик, офлайн-бэкенды
     tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
     tmp.close()
-    os.environ.setdefault("VA_NLU_BACKEND", "rule")
-    os.environ.setdefault("VA_LLM_BACKEND", "template")
     cfg = Config.from_env()
+    # ЖЁСТКО форсируем офлайн-бэкенды: смоук НИКОГДА не должен делать платных
+    # вызовов, даже если в окружении выставлен claude (VA_*_BACKEND=claude).
+    cfg.nlu_backend = "rule"
+    cfg.llm_backend = "template"
     cfg.db_path = tmp.name
     engine = Engine(cfg)
 

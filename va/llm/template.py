@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from va import kb as kbmod
-from va.llm.base import Responder
+from va.llm.base import GenResult, Responder
 from va.models import Intent
 
 # Слова-триггеры общего вопроса про цены/услуги («что у вас есть», «прайс» и т.п.)
@@ -46,23 +46,23 @@ class TemplateResponder(Responder):
         kb: str,
         user_text: str,
         context: dict | None = None,
-    ) -> str:
+    ) -> GenResult:
         if intent == Intent.PRICING:
             return self._pricing(user_text)
-        return _TEMPLATES.get(intent, _TEMPLATES[Intent.FALLBACK])
+        return GenResult(_TEMPLATES.get(intent, _TEMPLATES[Intent.FALLBACK]))
 
     # --- pricing ---
-    def _pricing(self, user_text: str) -> str:
+    def _pricing(self, user_text: str) -> GenResult:
         text = (user_text or "").lower()
 
-        # 1) Явно упомянута известная услуга → её цена/длительность из KB.
-        for service in kbmod.known_services():
-            if service in text:
-                info = kbmod.SERVICES[service]
-                return (
-                    f"Услуга «{service}»: {info['price']} руб., "
-                    f"длительность {info['duration_min']} мин."
-                )
+        # 1) Явно упомянута известная услуга (в т.ч. в падеже) → цена/длительность из KB.
+        service = kbmod.match_service(text)
+        if service is not None:
+            info = kbmod.SERVICES[service]
+            return GenResult(
+                f"Услуга «{service}»: {info['price']} руб., "
+                f"длительность {info['duration_min']} мин."
+            )
 
         # 2) Общий вопрос про цены/услуги → перечислить всё из KB.
         if any(kw in text for kw in _GENERAL_KEYWORDS):
@@ -72,7 +72,8 @@ class TemplateResponder(Responder):
                     f"— {name}: {info['price']} руб. "
                     f"({info['duration_min']} мин.)"
                 )
-            return "\n".join(lines)
+            return GenResult("\n".join(lines))
 
         # 3) Услуга не найдена / данных нет → оператор, БЕЗ выдуманной цены.
-        return _OPERATOR_MSG
+        #    Это деферал, а не решение → resolved=False (метрика не завышается).
+        return GenResult(_OPERATOR_MSG, resolved=False)

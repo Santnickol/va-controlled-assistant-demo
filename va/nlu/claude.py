@@ -5,8 +5,9 @@
   - строгий системный промпт: только фиксированные 6 намерений + JSON;
   - устойчивый парсинг (вырезаем JSON из ответа);
   - fail-safe: ЛЮБАЯ ошибка (нет ключа/сеть/кривой JSON) → FALLBACK confidence=0.0;
-  - предохранитель бюджета: классовый счётчик вызовов, при превышении
-    cfg.max_llm_calls API не зовём (защита денег).
+  - предохранитель бюджета: ОБЩИЙ счётчик вызовов (va.budget), единый с
+    генеративным слоем (ClaudeResponder); при превышении cfg.max_llm_calls
+    API не зовём (защита денег). Потолок применяется к СУММЕ NLU+LLM вызовов.
 
 В тестах реальные сетевые вызовы НЕ делаются (monkeypatch клиента или пустой ключ).
 """
@@ -15,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 
+from va import budget
 from va.config import Config
 from va.models import Intent, IntentResult
 from va.nlu.base import IntentClassifier
@@ -49,9 +51,6 @@ class ClaudeIntentClassifier(IntentClassifier):
 
     name = "claude"
 
-    # Классовый счётчик живых вызовов API (общий бюджет на процесс).
-    _call_count: int = 0
-
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self._client = None  # ленивая инициализация (не требуем ключ в офлайне)
@@ -59,8 +58,8 @@ class ClaudeIntentClassifier(IntentClassifier):
     # --- бюджет -----------------------------------------------------------------
     @classmethod
     def reset_budget(cls) -> None:
-        """Сброс счётчика вызовов (для тестов/переиспользования процесса)."""
-        cls._call_count = 0
+        """Сброс ОБЩЕГО счётчика вызовов (для тестов/переиспользования процесса)."""
+        budget.reset()
 
     def _get_client(self):
         if self._client is None:
@@ -75,13 +74,13 @@ class ClaudeIntentClassifier(IntentClassifier):
         if not self.cfg.anthropic_api_key:
             return IntentResult(Intent.FALLBACK, confidence=0.0, backend="claude")
 
-        # Предохранитель бюджета: превысили лимит — не зовём API.
-        if ClaudeIntentClassifier._call_count >= self.cfg.max_llm_calls:
+        # Предохранитель бюджета: превысили общий лимит — не зовём API.
+        if budget.would_exceed(self.cfg.max_llm_calls):
             return IntentResult(Intent.FALLBACK, confidence=0.0, backend="claude")
 
         try:
             client = self._get_client()
-            ClaudeIntentClassifier._call_count += 1
+            budget.incr()
             resp = client.messages.create(
                 model=self.cfg.claude_model,
                 max_tokens=256,

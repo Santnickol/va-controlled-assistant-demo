@@ -3,10 +3,12 @@
 Отвечает на свободные вопросы (pricing) СТРОГО по базе знаний, с системным
 промптом-ограничителем из guardrails. Три защитных контура:
 
-1. Предохранитель бюджета — классовый счётчик вызовов; при превышении
-   cfg.max_llm_calls API вообще не вызывается (защита от разорения на демо).
+1. Предохранитель бюджета — ОБЩИЙ счётчик вызовов (va.budget), единый с
+   NLU-слоем (ClaudeIntentClassifier); при превышении cfg.max_llm_calls API
+   вообще не вызывается (защита от разорения на демо). Потолок — на СУММУ
+   NLU+LLM живых вызовов за процесс.
 2. Fail-safe — на ЛЮБОЙ ошибке (нет ключа, сеть, лимит, парсинг) возвращаем
-   вежливую заглушку с предложением оператора, а не роняем движок.
+   вежливую заглушку с предложением оператора (resolved=False), а не роняем движок.
 3. Guardrail-промпт — модель обязана держаться базы знаний и не выдумывать.
 
 Модель и ключ берутся из Config. Низкая temperature — для предсказуемости.
@@ -15,10 +17,15 @@ from __future__ import annotations
 
 import anthropic
 
+from va import budget
 from va.config import Config
 from va.kb import kb_text
-from va.llm.base import Responder
-from va.llm.guardrails import build_answer_system_prompt, pricing_user_prompt
+from va.llm.base import GenResult, Responder
+from va.llm.guardrails import (
+    answer_is_grounded,
+    build_answer_system_prompt,
+    pricing_user_prompt,
+)
 from va.models import Intent
 
 # Единый fail-safe ответ на любую нештатную ситуацию живого пути.
@@ -30,13 +37,12 @@ class ClaudeResponder(Responder):
 
     name = "claude"
 
-    # Классовый счётчик живых вызовов за процесс (общий на все инстансы).
-    _call_count = 0
-
     def __init__(self, cfg: Config):
         self.cfg = cfg
+        # База знаний — источник правды и для промпта, и для numeric-grounding.
+        self._kb = kb_text()
         # Системный промпт-ограничитель фиксируем один раз на базе знаний.
-        self._system = build_answer_system_prompt(kb_text())
+        self._system = build_answer_system_prompt(self._kb)
         # Клиент создаём заранее, если ключ есть; иначе — лениво в generate.
         # Пустой ключ не должен ронять конструктор (нужно для офлайн-тестов).
         self.client = None
@@ -53,18 +59,16 @@ class ClaudeResponder(Responder):
         kb: str,
         user_text: str,
         context: dict | None = None,
-    ) -> str:
-        cls = type(self)
-
-        # Предохранитель бюджета: не звать API сверх лимита.
-        if cls._call_count >= self.cfg.max_llm_calls:
-            return _FAILSAFE
+    ) -> GenResult:
+        # Предохранитель бюджета: не звать API сверх общего лимита.
+        if budget.would_exceed(self.cfg.max_llm_calls):
+            return GenResult(_FAILSAFE, resolved=False)
 
         try:
             if self.client is None:
                 self.client = anthropic.Anthropic(api_key=self.cfg.anthropic_api_key)
 
-            cls._call_count += 1
+            budget.incr()
             resp = self.client.messages.create(
                 model=self.cfg.claude_model,
                 max_tokens=400,
@@ -77,7 +81,13 @@ class ClaudeResponder(Responder):
             text = "".join(
                 b.text for b in resp.content if getattr(b, "type", None) == "text"
             ).strip()
-            return text or _FAILSAFE
+            if not text:
+                return GenResult(_FAILSAFE, resolved=False)
+            # Программная проверка заземления: любое число в ответе обязано быть в
+            # базе знаний. Иначе — возможная выдумка цены → безопасно к оператору.
+            if not answer_is_grounded(text, self._kb):
+                return GenResult(_FAILSAFE, resolved=False)
+            return GenResult(text, resolved=True)
         except Exception:
-            # Fail-safe: любая ошибка → вежливая передача оператору.
-            return _FAILSAFE
+            # Fail-safe: любая ошибка → вежливая передача оператору (не решено).
+            return GenResult(_FAILSAFE, resolved=False)

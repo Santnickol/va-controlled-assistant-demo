@@ -201,12 +201,14 @@ class DialogManager:
 
         if intent == Intent.PRICING:
             # Свободный ответ — генерит LLM-слой в движке (DM его НЕ зовёт).
+            # resolved НЕ хардкодим: он определится по результату генерации
+            # (GenResult.resolved). Если ответ свёлся к оператору (услуги нет /
+            # данных нет / fail-safe) — движок пометит ход как деферал (TD1).
             return DMDecision(
                 action=Action.ANSWER,
                 intent=Intent.PRICING,
                 needs_generation=True,
                 gen_slots={"user_text": user_text},
-                resolved=True,
             )
 
         if intent == Intent.BOOKING:

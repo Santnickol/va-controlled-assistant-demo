@@ -37,5 +37,22 @@ def known_services() -> list[str]:
     return list(SERVICES.keys())
 
 
+def match_service(text: str) -> str | None:
+    """Ищет известную услугу в тексте с учётом простых словоформ (падежей).
+
+    Сначала пробует прямое вхождение имени услуги, затем усечённую основу
+    (stem), чтобы ловить винительный/родительный падежи: «стрижкУ» → «стрижка».
+    Общий помощник для NLU (rules) и генеративного слоя (template).
+    """
+    low = (text or "").lower()
+    for svc in SERVICES:
+        if svc in low:
+            return svc
+        stem = svc[: max(4, len(svc) - 2)]
+        if stem in low:
+            return svc
+    return None
+
+
 def order_status(order_id: str) -> str | None:
     return ORDERS.get(order_id.strip())

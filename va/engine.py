@@ -52,10 +52,19 @@ class Engine:
         ir = self.classifier.classify(text, context=context)
         decision = self.dm.handle(state, ir, text, self.cfg)
 
+        resolved = decision.resolved
+        escalated = decision.escalated
+
         if decision.needs_generation:
-            reply_text = self.responder.generate(
+            gen = self.responder.generate(
                 decision.intent, decision.gen_slots, self._kb, text, context=context
             )
+            reply_text = gen.text
+            # resolved определяется результатом генерации (TD1): pricing по KB →
+            # resolved; свёлся к оператору → деферал (resolved=False), помечаем как
+            # escalated (по смыслу ушёл к оператору) — тогда containment это учтёт.
+            resolved = gen.resolved
+            escalated = decision.escalated or not gen.resolved
         else:
             reply_text = decision.reply_text
 
@@ -70,15 +79,20 @@ class Engine:
             intent=decision.intent.value,
             confidence=round(float(ir.confidence), 3),
             action=decision.action.value,
-            resolved=decision.resolved,
-            escalated=decision.escalated,
+            resolved=resolved,
+            escalated=escalated,
             latency_ms=latency_ms,
         ))
 
         # завершение сессии (resolved/escalated) → финализируем и заводим новую
-        if decision.resolved or decision.escalated:
-            self.metrics.finalize_session(session_id, decision.resolved, decision.escalated)
+        if resolved or escalated:
+            self.metrics.finalize_session(session_id, resolved, escalated)
             state.reset_flow()
+            # reset_flow НЕ трогает miss_count/finished — сбрасываем их здесь,
+            # иначе остаточный miss_count утечёт в новую сессию и вызовет ложную
+            # мгновенную эскалацию на первом же непонятном ходу.
+            state.miss_count = 0
+            state.finished = False
             new_sid = _new_session_id()
             self._sessions[user_id] = new_sid
             self.metrics.start_session(new_sid, user_id)
@@ -88,7 +102,7 @@ class Engine:
             action=decision.action,
             intent=decision.intent,
             confidence=float(ir.confidence),
-            escalated=decision.escalated,
-            resolved=decision.resolved,
+            escalated=escalated,
+            resolved=resolved,
             latency_ms=latency_ms,
         )
