@@ -113,6 +113,48 @@ def test_pricing_deferral_not_resolved(tmp_path):
     assert e.metrics.containment() == pytest.approx(0.0)
 
 
+def test_state_persists_across_restart(tmp_path):
+    """ФИКС 1: активная запись переживает перезапуск процесса.
+
+    Первый Engine доводит booking до подтверждения, затем СОЗДАЁМ НОВЫЙ Engine
+    на ТОЙ ЖЕ БД (эмуляция рестарта) — и «да» завершает запись, а не падает в
+    пустой движок.
+    """
+    db = str(tmp_path / "persist.db")
+    cfg = Config(nlu_backend="rule", llm_backend="template", db_path=db)
+
+    e1 = Engine(cfg)
+    e1.process_turn("p1", "хочу записаться")
+    e1.process_turn("p1", "стрижка")
+    e1.process_turn("p1", "12.07")
+    e1.process_turn("p1", "Иван")
+    assert e1._states["p1"].awaiting_confirm is True  # ждём «да/нет»
+
+    # «Перезапуск»: новый движок на той же БД, состояния в памяти нет.
+    e2 = Engine(cfg)
+    assert "p1" not in e2._states
+    final = e2.process_turn("p1", "да")
+    assert final.resolved is True
+    assert final.escalated is False
+    assert "Готово" in final.text
+
+
+def test_order_status_unknown_number_not_found(engine):
+    """ФИКС 3: несуществующий номер (цифры) → «не найден», resolved, без переспроса."""
+    r = engine.process_turn("o1", "статус заказа 9999")
+    assert "не найден" in r.text.lower()
+    assert "9999" in r.text
+    assert r.resolved is True
+
+
+def test_order_status_non_digits_reprompts(engine):
+    """ФИКС 3: не-цифры в ответе на вопрос номера → переспрос номера."""
+    engine.process_turn("o2", "какой статус заказа")  # старт сценария, спрашивает номер
+    r = engine.process_turn("o2", "abc")
+    assert r.resolved is False
+    assert "номер" in r.text.lower()
+
+
 def test_metrics_containment(tmp_path):
     cfg = Config(nlu_backend="rule", llm_backend="template", db_path=str(tmp_path / "m.db"))
     e = Engine(cfg)

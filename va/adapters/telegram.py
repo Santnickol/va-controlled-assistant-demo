@@ -29,8 +29,20 @@ def run() -> None:
         if not update.message or not update.message.text:
             return
         user_id = str(update.effective_user.id)
-        reply = engine.process_turn(user_id, update.message.text.strip())
+        user_text = update.message.text.strip()
+        reply = engine.process_turn(user_id, user_text)
         await update.message.reply_text(reply.text)
+        # Транскрипт диалога (для наблюдения/отладки): кто, что написал, что ответил бот.
+        transcript = os.getenv("VA_TRANSCRIPT_LOG")
+        if transcript:
+            uname = update.effective_user.username or update.effective_user.first_name or user_id
+            tag = " [эскалация]" if reply.escalated else (" [решено]" if reply.resolved else "")
+            try:
+                with open(transcript, "a", encoding="utf-8") as fh:
+                    fh.write(f"@{uname}: {user_text}\n")
+                    fh.write(f"БОТ: {reply.text}{tag}\n\n")
+            except OSError:
+                pass
 
     async def on_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(

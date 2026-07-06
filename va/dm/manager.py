@@ -159,18 +159,13 @@ class DialogManager:
         state.pending_slot = None
 
         # ORDER_STATUS — подтверждение не нужно, сразу отвечаем статусом.
+        # На этом слоте order_id уже прошёл валидацию ФОРМАТА (только цифры);
+        # существование заказа проверяем здесь (нет заказа → «не найден»).
         if state.active_intent == Intent.ORDER_STATUS:
             oid = state.slots["order_id"]
-            status = kb.order_status(oid)
-            intent = state.active_intent
             state.reset_flow()
             state.finished = True
-            return DMDecision(
-                action=Action.ANSWER,
-                intent=intent,
-                reply_text=f"Заказ {oid}: {status}.",
-                resolved=True,
-            )
+            return self._order_status_result(oid)
 
         # BOOKING — спрашиваем подтверждение с перечислением собранного.
         state.awaiting_confirm = True
@@ -232,20 +227,15 @@ class DialogManager:
 
     def _start_order_status(self, state: DialogState, ir: IntentResult) -> DMDecision:
         flow = flows.get_flow(Intent.ORDER_STATUS)
-        # Номер уже есть в сущностях и валиден → сразу отвечаем, сценарий не заводим.
+        # Номер уже есть в сущностях и в формате цифр → сразу отвечаем (существует —
+        # статус, не существует — «не найден»), сценарий не заводим.
         raw = ir.entities.get("order_id")
         if raw is not None:
             value = flow.validate("order_id", str(raw))
             if value is not None:
-                status = kb.order_status(value)
-                return DMDecision(
-                    action=Action.ANSWER,
-                    intent=Intent.ORDER_STATUS,
-                    reply_text=f"Заказ {value}: {status}.",
-                    resolved=True,
-                )
+                return self._order_status_result(value)
 
-        # Иначе — старт сценария, спрашиваем номер.
+        # Иначе (номера нет или не цифры) — старт сценария, спрашиваем номер.
         state.active_intent = Intent.ORDER_STATUS
         state.slots = {}
         state.awaiting_confirm = False
@@ -258,6 +248,27 @@ class DialogManager:
         )
 
     # --- вспомогательное ---
+
+    def _order_status_result(self, oid: str) -> DMDecision:
+        """Готовый ответ по номеру заказа (формат уже проверен — только цифры).
+
+        Существует → статус; не существует → «не найден» (сценарий закрыт,
+        resolved=True в обоих случаях — вопрос обработан детерминированно).
+        """
+        status = kb.order_status(oid)
+        if status is None:
+            reply = (
+                f'Заказ {oid} не найден. '
+                f'Проверьте номер или напишите "оператор".'
+            )
+        else:
+            reply = f"Заказ {oid}: {status}."
+        return DMDecision(
+            action=Action.ANSWER,
+            intent=Intent.ORDER_STATUS,
+            reply_text=reply,
+            resolved=True,
+        )
 
     def _prefill_from_entities(
         self, state: DialogState, ir: IntentResult, flow: flows.Flow

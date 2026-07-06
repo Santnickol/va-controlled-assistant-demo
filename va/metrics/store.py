@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 
@@ -37,6 +38,12 @@ CREATE TABLE IF NOT EXISTS sessions (
     escalated   INTEGER DEFAULT 0,
     started_ts  REAL,
     ended_ts    REAL
+);
+
+CREATE TABLE IF NOT EXISTS dialog_state (
+    user_id     TEXT PRIMARY KEY,
+    session_id  TEXT,
+    state_json  TEXT
 );
 """
 
@@ -106,6 +113,34 @@ class MetricsStore:
             "WHERE session_id=?",
             (int(resolved), int(escalated), time.time(), session_id),
         )
+        self.conn.commit()
+
+    # --- персист состояния диалога (устойчивость к перезапуску процесса) ---
+    def save_state(self, user_id: str, session_id: str, state_dict: dict) -> None:
+        """Сохраняет/перезаписывает состояние диалога пользователя (upsert)."""
+        self.conn.execute(
+            "INSERT INTO dialog_state (user_id, session_id, state_json) "
+            "VALUES (?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET "
+            "session_id=excluded.session_id, state_json=excluded.state_json",
+            (user_id, session_id, json.dumps(state_dict, ensure_ascii=False)),
+        )
+        self.conn.commit()
+
+    def load_state(self, user_id: str) -> dict | None:
+        """Возвращает {'session_id':..., 'state':...} или None, если не сохранено."""
+        cur = self.conn.execute(
+            "SELECT session_id, state_json FROM dialog_state WHERE user_id=?",
+            (user_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return {"session_id": row["session_id"], "state": json.loads(row["state_json"])}
+
+    def clear_state(self, user_id: str) -> None:
+        """Удаляет сохранённое состояние диалога пользователя."""
+        self.conn.execute("DELETE FROM dialog_state WHERE user_id=?", (user_id,))
         self.conn.commit()
 
     # --- агрегаты ---

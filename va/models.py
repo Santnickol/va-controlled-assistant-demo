@@ -75,6 +75,33 @@ class DialogState:
         self.awaiting_confirm = False
         # miss_count и finished сбрасываются политиками отдельно
 
+    # --- сериализация (персист состояния в SQLite, устойчивость к перезапуску) ---
+    def to_dict(self) -> dict:
+        """Плоский JSON-совместимый снимок состояния (Intent → .value)."""
+        return {
+            "user_id": self.user_id,
+            "active_intent": self.active_intent.value if self.active_intent else None,
+            "slots": dict(self.slots),
+            "pending_slot": self.pending_slot,
+            "miss_count": int(self.miss_count),
+            "awaiting_confirm": bool(self.awaiting_confirm),
+            "finished": bool(self.finished),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "DialogState":
+        """Восстановление состояния из снимка (Intent — из строки)."""
+        ai = data.get("active_intent")
+        return cls(
+            user_id=data.get("user_id", ""),
+            active_intent=Intent(ai) if ai else None,
+            slots=dict(data.get("slots") or {}),
+            pending_slot=data.get("pending_slot"),
+            miss_count=int(data.get("miss_count", 0)),
+            awaiting_confirm=bool(data.get("awaiting_confirm", False)),
+            finished=bool(data.get("finished", False)),
+        )
+
 
 @dataclass
 class DMDecision:

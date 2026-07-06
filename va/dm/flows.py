@@ -56,9 +56,13 @@ def validate_name(text: str) -> Optional[str]:
 
 
 def validate_order_id(text: str) -> Optional[str]:
-    """Номер заказа — только цифры и существующий в KB заказ."""
+    """Формат номера заказа — ТОЛЬКО цифры.
+
+    Существование заказа в KB здесь НЕ проверяется: это отдельная забота DM
+    (цифры-но-нет-заказа → «не найден», не-цифры → переспрос номера).
+    """
     value = text.strip()
-    if value.isdigit() and kb.order_status(value) is not None:
+    if value.isdigit():
         return value
     return None
 

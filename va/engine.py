@@ -34,10 +34,21 @@ class Engine:
 
     def _state_for(self, user_id: str) -> DialogState:
         if user_id not in self._states:
-            self._states[user_id] = DialogState(user_id=user_id)
-            sid = _new_session_id()
-            self._sessions[user_id] = sid
-            self.metrics.start_session(sid, user_id)
+            # Устойчивость к перезапуску: если состояние есть в БД — восстанавливаем
+            # его вместе с сохранённым session_id (активная запись не теряется).
+            persisted = self.metrics.load_state(user_id)
+            if persisted is not None:
+                state = DialogState.from_dict(persisted["state"])
+                state.user_id = user_id
+                self._states[user_id] = state
+                sid = persisted["session_id"] or _new_session_id()
+                self._sessions[user_id] = sid
+                self.metrics.start_session(sid, user_id)  # idempotent
+            else:
+                self._states[user_id] = DialogState(user_id=user_id)
+                sid = _new_session_id()
+                self._sessions[user_id] = sid
+                self.metrics.start_session(sid, user_id)
         return self._states[user_id]
 
     def process_turn(self, user_id: str, text: str) -> Reply:
@@ -96,6 +107,11 @@ class Engine:
             new_sid = _new_session_id()
             self._sessions[user_id] = new_sid
             self.metrics.start_session(new_sid, user_id)
+
+        # Персист актуального состояния на диск (перед return): при перезапуске
+        # процесса активная запись пользователя восстановится из БД. После
+        # финализации сюда попадает уже НОВОЕ пустое состояние с новым session_id.
+        self.metrics.save_state(user_id, self._sessions[user_id], state.to_dict())
 
         return Reply(
             text=reply_text,

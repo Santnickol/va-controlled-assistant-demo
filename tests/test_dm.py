@@ -146,11 +146,32 @@ def test_order_status_via_slot(dm, state, cfg):
     assert state.active_intent is None
 
 
-def test_order_status_unknown_number_clarifies(dm, state, cfg):
+def test_order_status_digits_but_missing_says_not_found(dm, state, cfg):
+    # цифры, но заказа нет в базе → прямой ответ «не найден» + сценарий закрыт.
     dm.handle(state, ir(Intent.ORDER_STATUS), "статус заказа", cfg)
     d = dm.handle(state, ir(Intent.FALLBACK, conf=0.1), "9999", cfg)
+    assert d.action == Action.ANSWER
+    assert d.resolved is True
+    assert "не найден" in d.reply_text and "9999" in d.reply_text
+    assert state.active_intent is None
+
+
+def test_order_status_immediate_missing_says_not_found(dm, state, cfg):
+    # мгновенный путь (номер в сущностях), заказа нет → «не найден», resolved.
+    d = dm.handle(state, ir(Intent.ORDER_STATUS, order_id="9999"), "статус 9999", cfg)
+    assert d.action == Action.ANSWER
+    assert d.resolved is True
+    assert "не найден" in d.reply_text and "9999" in d.reply_text
+    assert state.active_intent is None  # сценарий не заводился
+
+
+def test_order_status_non_digits_reprompts(dm, state, cfg):
+    # НЕ цифры в ответе на вопрос номера → переспрос номера (только цифры).
+    dm.handle(state, ir(Intent.ORDER_STATUS), "статус заказа", cfg)
+    d = dm.handle(state, ir(Intent.FALLBACK, conf=0.1), "abc", cfg)
     assert d.action == Action.CLARIFY
     assert state.pending_slot == "order_id"
+    assert "номер" in d.reply_text.lower()
 
 
 # --- greeting / pricing ---

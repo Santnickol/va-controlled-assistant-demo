@@ -119,6 +119,13 @@ def test_rule_pricing_beats_booking_when_both(rule):
     assert res.intent is Intent.PRICING
 
 
+def test_rule_pricing_for_unknown_service(rule):
+    # Вопрос о цене несуществующей услуги — всё равно PRICING, не FALLBACK
+    # (честный «нет в прайсе» даст следующий слой, а не NLU).
+    res = rule.classify("сколько стоит полёт на луну")
+    assert res.intent is Intent.PRICING
+
+
 def test_rule_is_case_insensitive(rule):
     lo = rule.classify("привет")
     hi = rule.classify("ПРИВЕТ")
