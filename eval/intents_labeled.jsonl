@@ -1,0 +1,46 @@
+{"text": "привет", "intent": "greeting"}
+{"text": "здравствуйте", "intent": "greeting"}
+{"text": "добрый день", "intent": "greeting"}
+{"text": "доброе утро, есть тут кто?", "intent": "greeting"}
+{"text": "хай", "intent": "greeting"}
+{"text": "приветствую вас", "intent": "greeting"}
+{"text": "здорово, как дела?", "intent": "greeting"}
+{"text": "хочу записаться на стрижку", "intent": "booking"}
+{"text": "запишите меня на маникюр завтра", "intent": "booking"}
+{"text": "можно записаться на массаж?", "intent": "booking"}
+{"text": "хочу на окрашивание 12.08", "intent": "booking"}
+{"text": "забронировать время на стрижку", "intent": "booking"}
+{"text": "запись на маникюр на сегодня", "intent": "booking"}
+{"text": "хочу к вам на массаж", "intent": "booking"}
+{"text": "хочу окрашивание на завтра", "intent": "booking"}
+{"text": "какой статус заказа 1001", "intent": "order_status"}
+{"text": "где мой заказ 2050", "intent": "order_status"}
+{"text": "заказ 1003 уже готов?", "intent": "order_status"}
+{"text": "статус заказа 1002", "intent": "order_status"}
+{"text": "хочу узнать статус моего заказа", "intent": "order_status"}
+{"text": "отследить заказ 1001", "intent": "order_status"}
+{"text": "готов ли мой заказ 1002", "intent": "order_status"}
+{"text": "сколько стоит стрижка", "intent": "pricing"}
+{"text": "какая цена маникюра", "intent": "pricing"}
+{"text": "стоимость массажа?", "intent": "pricing"}
+{"text": "покажите ваш прайс", "intent": "pricing"}
+{"text": "почём окрашивание", "intent": "pricing"}
+{"text": "сколько будет стоить стрижка", "intent": "pricing"}
+{"text": "какие у вас расценки на услуги", "intent": "pricing"}
+{"text": "сколько стоит записаться на массаж", "intent": "pricing"}
+{"text": "позовите оператора", "intent": "handoff"}
+{"text": "хочу поговорить с человеком", "intent": "handoff"}
+{"text": "соедините с менеджером", "intent": "handoff"}
+{"text": "у меня жалоба на качество", "intent": "handoff"}
+{"text": "дайте живого человека, а не бота", "intent": "handoff"}
+{"text": "хочу пожаловаться на сервис", "intent": "handoff"}
+{"text": "позовите менеджера, это возмутительно", "intent": "handoff"}
+{"text": "асдфгхжкл", "intent": "fallback"}
+{"text": "погода сегодня отличная", "intent": "fallback"}
+{"text": "что ты вообще умеешь?", "intent": "fallback"}
+{"text": "мне немного скучно", "intent": "fallback"}
+{"text": "расскажи анекдот про программиста", "intent": "fallback"}
+{"text": "ну не знаю даже", "intent": "fallback"}
+{"text": "44", "intent": "fallback"}
+{"text": "оформить заказ на стрижку", "intent": "booking"}
+{"text": "хочу узнать статус записи", "intent": "order_status"}
