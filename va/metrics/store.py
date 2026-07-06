@@ -136,7 +136,14 @@ class MetricsStore:
         row = cur.fetchone()
         if row is None:
             return None
-        return {"session_id": row["session_id"], "state": json.loads(row["state_json"])}
+        # Защита от «отравленной» строки: битый JSON не должен ронять каждый ход
+        # пользователя навсегда. При ошибке — чистим запись и начинаем со свежего.
+        try:
+            state = json.loads(row["state_json"])
+        except (ValueError, TypeError):
+            self.clear_state(user_id)
+            return None
+        return {"session_id": row["session_id"], "state": state}
 
     def clear_state(self, user_id: str) -> None:
         """Удаляет сохранённое состояние диалога пользователя."""

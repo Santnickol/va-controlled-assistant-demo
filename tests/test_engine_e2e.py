@@ -155,6 +155,23 @@ def test_order_status_non_digits_reprompts(engine):
     assert "номер" in r.text.lower()
 
 
+def test_corrupt_persisted_state_recovers(tmp_path):
+    """Poison-pill: битый снимок состояния в БД НЕ должен ронять ходы юзера —
+    движок чистит запись и продолжает со свежего состояния."""
+    dbp = str(tmp_path / "m.db")
+    cfg = Config(nlu_backend="rule", llm_backend="template", db_path=dbp)
+    e = Engine(cfg)
+    e.process_turn("z", "привет")  # создаст запись состояния
+    e.metrics.conn.execute(
+        "UPDATE dialog_state SET state_json=? WHERE user_id=?", ("{битый!json", "z")
+    )
+    e.metrics.conn.commit()
+    # новый движок (эмуляция рестарта) — не должен упасть на битой строке
+    e2 = Engine(cfg)
+    r = e2.process_turn("z", "сколько стоит массаж")
+    assert "3000" in r.text  # работает, восстановился со свежего состояния
+
+
 def test_metrics_containment(tmp_path):
     cfg = Config(nlu_backend="rule", llm_backend="template", db_path=str(tmp_path / "m.db"))
     e = Engine(cfg)

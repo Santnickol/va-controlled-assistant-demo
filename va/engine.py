@@ -37,10 +37,18 @@ class Engine:
             # Устойчивость к перезапуску: если состояние есть в БД — восстанавливаем
             # его вместе с сохранённым session_id (активная запись не теряется).
             persisted = self.metrics.load_state(user_id)
+            restored = None
             if persisted is not None:
-                state = DialogState.from_dict(persisted["state"])
-                state.user_id = user_id
-                self._states[user_id] = state
+                # Защита от битого снимка (напр. неизвестный Intent после schema
+                # drift): не роняем ход — чистим запись и стартуем со свежего.
+                try:
+                    restored = DialogState.from_dict(persisted["state"])
+                    restored.user_id = user_id
+                except (ValueError, KeyError, TypeError):
+                    self.metrics.clear_state(user_id)
+                    restored = None
+            if restored is not None:
+                self._states[user_id] = restored
                 sid = persisted["session_id"] or _new_session_id()
                 self._sessions[user_id] = sid
                 self.metrics.start_session(sid, user_id)  # idempotent
