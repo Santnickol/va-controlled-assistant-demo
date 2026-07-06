@@ -1,0 +1,5 @@
+# Основные зависимости демо
+python-telegram-bot>=22,<23   # Telegram-адаптер (stretch)
+anthropic>=0.86               # живой Claude-путь (NLU + генерация)
+# для тестов
+pytest>=8
